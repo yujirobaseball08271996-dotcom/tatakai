@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Smash Battle Mobile</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #1a1a2e;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: white;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none; /* スマホでのスクロール等を無効化 */
+        }
+        canvas {
+            display: block;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        /* HUD (体力表示) */
+        .hud {
+            position: absolute;
+            top: 10px; /* スマホは見やすいように上部に配置 */
+            left: 0;
+            width: 100%;
+            box-sizing: border-box;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 20px;
+            font-weight: bold;
+            text-shadow: 2px 2px 0 #000;
+        }
+        .player-stats {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.4);
+            padding: 5px 15px;
+            border-radius: 10px;
+            backdrop-filter: blur(3px);
+            border: 1px solid rgba(255,255,255,0.1);
+            transform-origin: top center;
+            transform: scale(0.8); /* スマホ用に少し小さく */
+        }
+        .char-name {
+            font-size: 12px;
+            color: #ddd;
+            margin-bottom: 2px;
+            text-transform: uppercase;
+        }
+        .percentage {
+            font-size: 40px;
+            font-family: 'Arial Black', sans-serif;
+            line-height: 1;
+        }
+        .stocks {
+            font-size: 20px;
+            display: flex;
+            gap: 4px;
+            margin-top: 4px;
+        }
+        .stock-icon {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            background-color: white;
+            border: 2px solid #000;
+        }
+
+        #message-area {
+            position: absolute;
+            top: 40%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            font-size: 60px; /* スマホ用に調整 */
+            font-weight: 900;
+            font-style: italic;
+            text-shadow: 3px 3px 0 #000, 0 0 20px rgba(255,255,255,0.8);
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            white-space: pre;
+            z-index: 20;
+            width: 100%;
+        }
+
+        /* --- モバイルコントローラー --- */
+        #touch-controls {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            width: 100%;
+            height: 160px;
+            pointer-events: auto; /* UIレイヤーの下にあるが、ここだけ操作可能に */
+            display: flex;
+            justify-content: space-between;
+            padding: 0 20px;
+            box-sizing: border-box;
+            z-index: 100;
+        }
+
+        .control-group {
+            position: relative;
+            width: 180px;
+            height: 180px;
+        }
+
+        .btn {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.2);
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            border-radius: 50%;
+            backdrop-filter: blur(4px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            font-weight: bold;
+            font-family: monospace;
+            user-select: none;
+            touch-action: none;
+            transition: background 0.1s;
+        }
+        .btn:active, .btn.active {
+            background: rgba(255, 255, 255, 0.5);
+            transform: scale(0.95);
+        }
+
+        /* 左側（移動） */
+        #btn-left { width: 60px; height: 60px; top: 60px; left: 0; }
+        #btn-right { width: 60px; height: 60px; top: 60px; left: 100px; }
+        #btn-down { width: 50px; height: 50px; top: 110px; left: 55px; font-size: 20px;}
+        
+        /* 右側（アクション） */
+        #btn-jump { width: 70px; height: 70px; bottom: 40px; right: 0; background: rgba(0, 200, 255, 0.3); border-color: rgba(0,200,255,0.8); }
+        #btn-attack { width: 60px; height: 60px; bottom: 20px; right: 80px; background: rgba(255, 50, 50, 0.3); border-color: rgba(255,50,50,0.8); }
+        #btn-special { width: 50px; height: 50px; bottom: 90px; right: 60px; background: rgba(255, 200, 0, 0.3); border-color: rgba(255,200,0,0.8); }
+
+        /* キャラ変更ボタン */
+        #char-select {
+            position: absolute;
+            top: 70px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            pointer-events: auto;
+        }
+        .char-btn {
+            width: 30px;
+            height: 30px;
+            border-radius: 5px;
+            background: rgba(255,255,255,0.2);
+            border: 1px solid #aaa;
+            color: #fff;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* 横画面推奨メッセージ */
+        #rotate-msg {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9);
+            color: white;
+            z-index: 999;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            font-size: 20px;
+        }
+        @media screen and (orientation: portrait) {
+            #rotate-msg { display: flex; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="rotate-msg">
+    画面を横にしてプレイしてね！<br>
+    Please rotate your device.
+</div>
+
+<div id="ui-layer">
+    <div id="message-area">READY?</div>
+
+    <div class="hud">
+        <div class="player-stats" id="p1-stats">
+            <div class="char-name" id="p1-name">FIGHTER</div>
+            <div class="percentage" style="color: #4facfe;">0%</div>
+            <div class="stocks">
+                <div class="stock-icon" style="background: #4facfe;"></div>
+                <div class="stock-icon" style="background: #4facfe;"></div>
+                <div class="stock-icon" style="background: #4facfe;"></div>
+            </div>
+            <div style="font-size: 10px; margin-top:5px; opacity: 0.6;">YOU</div>
+        </div>
+        
+        <div class="player-stats" id="p2-stats">
+            <div class="char-name" id="p2-name">CPU</div>
+            <div class="percentage" style="color: #ff5e62;">0%</div>
+            <div class="stocks">
+                <div class="stock-icon" style="background: #ff5e62;"></div>
+                <div class="stock-icon" style="background: #ff5e62;"></div>
+                <div class="stock-icon" style="background: #ff5e62;"></div>
+            </div>
+            <div style="font-size: 10px; margin-top:5px; opacity: 0.6;">CPU</div>
+        </div>
+    </div>
+
+    <!-- キャラ変更ボタン -->
+    <div id="char-select">
+        <div class="char-btn" data-key="1">1</div>
+        <div class="char-btn" data-key="2">2</div>
+        <div class="char-btn" data-key="3">3</div>
+    </div>
+
+    <!-- タッチコントローラー -->
+    <div id="touch-controls">
+        <div class="control-group">
+            <div id="btn-left" class="btn">←</div>
+            <div id="btn-down" class="btn">↓</div>
+            <div id="btn-right" class="btn">→</div>
+        </div>
+        <div class="control-group">
+            <div id="btn-special" class="btn">SP</div>
+            <div id="btn-attack" class="btn">ATK</div>
+            <div id="btn-jump" class="btn">JMP</div>
+        </div>
+    </div>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+/**
+ * ゲーム設定と定数
+ */
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// 物理演算用
+const GRAVITY = 0.6;
+const FRICTION = 0.85;
+const AIR_RESISTANCE = 0.96;
+
+// 画面表示用設定
+const VIEW_SCALE = 0.6; 
+
+let screenshake = 0;
+let hitstop = 0;
+let gameRunning = false;
+let animationId;
+
+// 入力状態
+const keys = {
+    ArrowRight: false,
+    ArrowLeft: false,
+    ArrowUp: false,
+    ArrowDown: false,
+    z: false,
+    x: false,
+    Shift: false
+};
+
+/**
+ * キャラクターデータ定義
+ */
+const CHARACTERS = {
+    BALANCED: {
+        id: 'BALANCED',
+        name: 'CYBER HERO',
+        color: '#00d2ff',
+        width: 40,
+        height: 60,
+        speed: 7.5,
+        jumpPower: 16,
+        weight: 1.0, 
+        attacks: {
+            normal: { damage: 8, knockback: 10, range: 60, duration: 200, color: '#fff', delay: 0 },
+            special: { damage: 20, knockback: 28, range: 90, duration: 350, color: '#00d2ff', delay: 200 } 
+        }
+    },
+    SPEED: {
+        id: 'SPEED',
+        name: 'NEKO NINJA',
+        color: '#ffd700',
+        width: 35,
+        height: 50,
+        speed: 11, 
+        jumpPower: 18,
+        weight: 0.8, 
+        attacks: {
+            normal: { damage: 4, knockback: 4, range: 50, duration: 100, color: '#fff', delay: 0 }, 
+            special: { damage: 14, knockback: 18, range: 140, duration: 150, color: '#ffd700', delay: 50, dash: 20 } 
+        }
+    },
+    POWER: {
+        id: 'POWER',
+        name: 'MECHA GOLEM',
+        color: '#ff4b1f',
+        width: 60,
+        height: 70,
+        speed: 4.5, 
+        jumpPower: 13,
+        weight: 1.5, 
+        attacks: {
+            normal: { damage: 14, knockback: 15, range: 75, duration: 300, color: '#ff8800', delay: 150 },
+            special: { damage: 32, knockback: 45, range: 100, duration: 600, color: '#ff0000', delay: 400 } 
+        }
+    }
+};
+
+class Particle {
+    constructor(x, y, color, speed, size, life) {
+        this.x = x;
+        this.y = y;
+        this.color = color;
+        this.velocity = {
+            x: (Math.random() - 0.5) * speed,
+            y: (Math.random() - 0.5) * speed
+        };
+        this.size = size;
+        this.life = life;
+        this.alpha = 1;
+    }
+    update() {
+        this.x += this.velocity.x;
+        this.y += this.velocity.y;
+        this.life--;
+        this.alpha = Math.max(0, this.life / 20);
+    }
+    draw(ctx) {
+        ctx.save();
+        ctx.globalAlpha = this.alpha;
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+}
+
+class Fighter {
+    constructor({ position, type, isCpu = false }) {
+        this.position = position;
+        this.velocity = { x: 0, y: 0 };
+        this.isCpu = isCpu;
+        this.setCharacterType(type);
+        
+        this.health = 0;
+        this.stocks = 3;
+        this.direction = 1;
+        
+        this.isAttacking = false;
+        this.onGround = false;
+        this.doubleJumpAvailable = true;
+        this.hitStun = 0;
+        this.invincible = 0;
+        
+        this.currentAttackType = null;
+        this.attackBox = {
+            position: { x: this.position.x, y: this.position.y },
+            width: 0,
+            height: 0,
+            active: false
+        };
+        
+        this.animFrame = 0;
+    }
+
+    setCharacterType(typeKey) {
+        const charData = CHARACTERS[typeKey];
+        this.charType = charData;
+        this.width = charData.width;
+        this.height = charData.height;
+        this.color = charData.color;
+        this.speed = charData.speed;
+        this.jumpPower = charData.jumpPower;
+        this.weight = charData.weight;
+        this.velocity = { x: 0, y: 0 };
+    }
+
+    update(platforms, enemy) {
+        if (this.hitStun > 0) {
+            this.hitStun--;
+            this.applyPhysics();
+            this.checkPlatformCollision(platforms);
+            return;
+        }
+
+        if (this.invincible > 0) this.invincible--;
+
+        const blastZoneY = canvas.height / VIEW_SCALE + 200;
+        const blastZoneX_L = -1000;
+        const blastZoneX_R = canvas.width / VIEW_SCALE + 1000;
+        const blastZoneTop = -1000;
+
+        if (this.position.y > blastZoneY || 
+            this.position.x < blastZoneX_L || 
+            this.position.x > blastZoneX_R || 
+            this.position.y < blastZoneTop) {
+            this.die();
+        }
+
+        this.handleInput(enemy);
+        this.applyPhysics();
+        this.checkPlatformCollision(platforms);
+        
+        if (this.direction === 1) {
+            this.attackBox.position.x = this.position.x + this.width;
+        } else {
+            this.attackBox.position.x = this.position.x - this.attackBox.width;
+        }
+        this.attackBox.position.y = this.position.y + (this.height - this.attackBox.height) / 2;
+
+        this.animFrame++;
+    }
+
+    applyPhysics() {
+        this.position.x += this.velocity.x;
+        this.position.y += this.velocity.y;
+        this.velocity.y += GRAVITY;
+
+        if (this.onGround) {
+            this.velocity.x *= FRICTION;
+        } else {
+            this.velocity.x *= AIR_RESISTANCE;
+        }
+
+        if (Math.abs(this.velocity.x) < 0.1) this.velocity.x = 0;
+    }
+
+    checkPlatformCollision(platforms) {
+        this.onGround = false;
+
+        let droppingDown = false;
+        if (this.isCpu) {
+            droppingDown = (enemy.position.y > this.position.y + 100);
+        } else {
+            droppingDown = keys.ArrowDown;
+        }
+
+        for (let plat of platforms) {
+            const footY = this.position.y + this.height;
+            const platformTop = plat.y;
+            
+            if (this.position.x + this.width > plat.x && this.position.x < plat.x + plat.width) {
+                if (footY >= platformTop - 15 && 
+                    footY <= platformTop + 15 && 
+                    this.velocity.y >= 0) {
+                    
+                    if (!droppingDown) {
+                        this.velocity.y = 0;
+                        this.position.y = platformTop - this.height;
+                        this.onGround = true;
+                        this.doubleJumpAvailable = true;
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    handleInput(enemy) {
+        if (this.isCpu) {
+            this.aiLogic(enemy);
+            return;
+        }
+
+        // キャラ変更キーボード対応(1,2,3)
+        if (keys['1']) this.setCharacterType('BALANCED');
+        if (keys['2']) this.setCharacterType('SPEED');
+        if (keys['3']) this.setCharacterType('POWER');
+
+        if (keys.ArrowLeft) {
+            this.velocity.x -= this.onGround ? 1.5 : 0.8;
+            if (this.velocity.x < -this.speed) this.velocity.x = -this.speed;
+            this.direction = -1;
+        } else if (keys.ArrowRight) {
+            this.velocity.x += this.onGround ? 1.5 : 0.8;
+            if (this.velocity.x > this.speed) this.velocity.x = this.speed;
+            this.direction = 1;
+        }
+
+        // ジャンプはキー入力 or タッチボタンで呼び出し済み
+        // ここでは攻撃のみ監視
+        if (!this.isAttacking) {
+            if (keys.z) {
+                this.attack('normal');
+            } else if (keys.x || keys.Shift) {
+                this.attack('special');
+            }
+        }
+    }
+
+    jump() {
+        if (this.onGround) {
+            this.velocity.y = -this.jumpPower;
+            this.onGround = false;
+            createDust(this.position.x + this.width/2, this.position.y + this.height);
+        } else if (this.doubleJumpAvailable) {
+            this.velocity.y = -this.jumpPower * 0.9;
+            this.doubleJumpAvailable = false;
+            createExplosion(this.position.x + this.width/2, this.position.y + this.height, this.color, 5);
+        }
+    }
+
+    attack(type) {
+        if (this.isAttacking) return;
+        
+        const attackData = this.charType.attacks[type];
+        if (!attackData) return;
+
+        this.isAttacking = true;
+        this.currentAttackType = attackData;
+
+        setTimeout(() => {
+            if (this.isAttacking && this.hitStun === 0) {
+                this.attackBox.width = attackData.range;
+                this.attackBox.height = this.height * 0.8;
+                this.attackBox.active = true;
+                this.attackBox.color = attackData.color;
+
+                if (attackData.dash) {
+                    this.velocity.x = this.direction * attackData.dash;
+                    createDust(this.position.x + this.width/2, this.position.y + this.height);
+                }
+
+                setTimeout(() => {
+                    this.attackBox.active = false;
+                    this.isAttacking = false;
+                    this.currentAttackType = null;
+                }, attackData.duration);
+            } else {
+                this.isAttacking = false;
+            }
+        }, attackData.delay);
+    }
+
+    takeHit(attackData, attacker) {
+        if (this.invincible > 0) return;
+
+        this.health += attackData.damage;
+        this.isHit = true;
+        
+        const baseKnockback = attackData.knockback;
+        const scaling = 0.5;
+        const power = (baseKnockback + (this.health * scaling)) / this.weight;
+
+        const flyDirX = attacker.direction;
+        const flyDirY = -1; 
+
+        this.velocity.x = flyDirX * power * 0.9; 
+        this.velocity.y = flyDirY * power * 0.9;
+
+        this.hitStun = Math.floor(power * 1.5); 
+        this.invincible = 15;
+
+        hitstop = Math.min(Math.floor(power/3), 15);
+        screenshake = Math.min(power, 30);
+        
+        createExplosion(this.position.x + this.width/2, this.position.y + this.height/2, attackData.color || "#FFF", 20);
+        updateUI();
+    }
+
+    die() {
+        this.stocks--;
+        updateUI();
+        
+        createExplosion(this.position.x, this.position.y, this.color, 50);
+        screenshake = 50;
+
+        if (this.stocks > 0) {
+            this.respawn();
+        } else {
+            finishGame(this.isCpu ? "PLAYER WINS!" : "CPU WINS!");
+        }
+    }
+
+    respawn() {
+        const centerX = (canvas.width / VIEW_SCALE) / 2;
+        this.position = { x: centerX, y: -200 };
+        this.velocity = { x: 0, y: 0 };
+        this.health = 0;
+        this.invincible = 180;
+        this.hitStun = 0;
+        updateUI();
+    }
+
+    aiLogic(target) {
+        const dx = target.position.x - this.position.x;
+        const dy = target.position.y - this.position.y;
+        
+        const stageBottom = (canvas.height / VIEW_SCALE) - 300;
+        if (this.position.y > stageBottom && !this.onGround) {
+            const centerX = (canvas.width / VIEW_SCALE) / 2;
+            if (this.position.x < centerX - 100) {
+                this.velocity.x += 0.8;
+                this.direction = 1;
+            } else if (this.position.x > centerX + 100) {
+                this.velocity.x -= 0.8;
+                this.direction = -1;
+            }
+            if (this.velocity.y > 0 && Math.random() < 0.15) this.jump();
+            return;
+        }
+
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        
+        if (this.charType.id === 'SPEED' && dist < 200 && Math.random() < 0.03) {
+             this.attack('special');
+        } else if (this.charType.id === 'POWER' && Math.abs(dx) < 100 && Math.abs(dy) < 60 && Math.random() < 0.05) {
+             this.attack('special');
+        } else if (this.charType.id === 'BALANCED' && Math.abs(dx) < 80 && Math.random() < 0.04) {
+             this.attack('special');
+        }
+
+        if (Math.abs(dx) < this.charType.attacks.normal.range + 30 && Math.abs(dy) < 60) {
+            if (Math.random() < 0.1) this.attack('normal');
+        } else {
+            if (dx > 0) {
+                this.velocity.x += 0.5;
+                this.direction = 1;
+            } else {
+                this.velocity.x -= 0.5;
+                this.direction = -1;
+            }
+        }
+        
+        if (this.velocity.x > this.speed) this.velocity.x = this.speed;
+        if (this.velocity.x < -this.speed) this.velocity.x = -this.speed;
+
+        if (dy < -100 && this.onGround && Math.random() < 0.03) {
+            this.jump();
+        }
+    }
+
+    draw(ctx) {
+        ctx.save();
+        if (this.invincible > 0 && Math.floor(this.invincible / 4) % 2 === 0) ctx.globalAlpha = 0.5;
+
+        const x = this.position.x;
+        const y = this.position.y;
+        const w = this.width;
+        const h = this.height;
+        const dir = this.direction;
+
+        let drawX = x;
+        let drawY = y;
+        if (this.isAttacking && this.currentAttackType && this.currentAttackType.delay > 0 && !this.attackBox.active) {
+             drawX += (Math.random()-0.5) * 4;
+        }
+
+        if (this.charType.id === 'BALANCED') {
+            this.drawHero(ctx, drawX, drawY, w, h, dir);
+        } else if (this.charType.id === 'SPEED') {
+            this.drawNinja(ctx, drawX, drawY, w, h, dir);
+        } else if (this.charType.id === 'POWER') {
+            this.drawMecha(ctx, drawX, drawY, w, h, dir);
+        }
+
+        if (this.attackBox.active) {
+            ctx.fillStyle = this.attackBox.color || "rgba(255,255,255,0.7)";
+            ctx.globalAlpha = 0.6;
+            ctx.fillRect(
+                this.attackBox.position.x,
+                this.attackBox.position.y,
+                this.attackBox.width,
+                this.attackBox.height
+            );
+            ctx.globalAlpha = 0.9;
+            ctx.fillStyle = "white";
+            ctx.fillRect(
+                this.attackBox.position.x + (Math.random()*10),
+                this.attackBox.position.y + (Math.random()*10),
+                this.attackBox.width - 20,
+                5
+            );
+        }
+
+        if (gameRunning) {
+            ctx.fillStyle = "white";
+            ctx.font = "bold 20px Arial";
+            ctx.textAlign = "center";
+            ctx.shadowColor = "black";
+            ctx.shadowBlur = 4;
+            ctx.fillText(`${Math.floor(this.health)}%`, drawX + w/2, drawY - 20);
+            ctx.shadowBlur = 0;
+            
+            if (!this.isCpu) {
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.moveTo(drawX + w/2 - 10, drawY - 50);
+                ctx.lineTo(drawX + w/2 + 10, drawY - 50);
+                ctx.lineTo(drawX + w/2, drawY - 30);
+                ctx.fill();
+            }
+        }
+        ctx.restore();
+    }
+
+    drawHero(ctx, x, y, w, h, dir) {
+        ctx.fillStyle = this.color;
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = "#333";
+        ctx.fillRect(x + (dir===1?w*0.4:0), y + h*0.2, w*0.6, h*0.15);
+        ctx.fillStyle = "#0ff";
+        ctx.fillRect(x + (dir===1?w*0.5:w*0.1), y + h*0.22, w*0.2, h*0.1);
+
+        ctx.fillStyle = "white";
+        const sway = Math.sin(this.animFrame * 0.2) * 5;
+        ctx.beginPath();
+        const scarfX = dir === 1 ? x : x + w;
+        ctx.moveTo(scarfX, y + h*0.3);
+        ctx.lineTo(scarfX - (dir * 20), y + h*0.3 + sway);
+        ctx.lineTo(scarfX - (dir * 25), y + h*0.4 + sway);
+        ctx.lineTo(scarfX, y + h*0.4);
+        ctx.fill();
+
+        if (this.isAttacking) {
+            ctx.fillStyle = "#eee";
+            ctx.translate(x + w/2, y + h/2);
+            ctx.rotate(dir * Math.PI / 4);
+            ctx.fillRect(0, -5, w*1.5, 10);
+            ctx.rotate(-dir * Math.PI / 4);
+            ctx.translate(-(x + w/2), -(y + h/2));
+        }
+    }
+
+    drawNinja(ctx, x, y, w, h, dir) {
+        ctx.fillStyle = "#222";
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = this.color;
+        ctx.fillRect(x, y + h*0.4, w, h*0.2);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x+w, y);
+        ctx.lineTo(x+w/2, y+10);
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + w*0.3, y - 10);
+        ctx.lineTo(x + w*0.4, y);
+        ctx.moveTo(x + w, y);
+        ctx.lineTo(x + w*0.7, y - 10);
+        ctx.lineTo(x + w*0.6, y);
+        ctx.fill();
+
+        ctx.fillStyle = "#0f0";
+        const eyeX = dir === 1 ? x + w*0.6 : x + w*0.1;
+        ctx.beginPath();
+        ctx.moveTo(eyeX, y + h*0.3);
+        ctx.lineTo(eyeX + 10, y + h*0.25);
+        ctx.lineTo(eyeX + 5, y + h*0.35);
+        ctx.fill();
+
+        ctx.strokeStyle = this.color;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(x + w/2, y + h*0.8);
+        const tailSway = Math.cos(this.animFrame * 0.3) * 10;
+        ctx.quadraticCurveTo(x + w/2 - (dir*20), y + h*0.8 - 10, x + w/2 - (dir*15) + tailSway, y + h*0.5);
+        ctx.stroke();
+    }
+
+    drawMecha(ctx, x, y, w, h, dir) {
+        ctx.fillStyle = "#555";
+        ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = this.color;
+        ctx.fillRect(x - 5, y + 10, w + 10, h * 0.4);
+        ctx.fillRect(x - 2, y + h - 20, 15, 25);
+        ctx.fillRect(x + w - 13, y + h - 20, 15, 25);
+
+        ctx.fillStyle = "#000";
+        ctx.fillRect(x + w*0.2, y + 15, w*0.6, 10);
+        ctx.fillStyle = "#0f0";
+        const eyePos = Math.sin(this.animFrame * 0.1) * 5;
+        ctx.fillRect(x + w*0.45 + (dir*eyePos), y + 16, 6, 8);
+
+        ctx.fillStyle = "#999";
+        ctx.fillRect(x + w/2 - 2, y - 15, 4, 15);
+        
+        if (!this.onGround) {
+            ctx.fillStyle = "#fa0";
+            ctx.beginPath();
+            ctx.moveTo(x + 5, y + h);
+            ctx.lineTo(x + 10, y + h + 15);
+            ctx.lineTo(x + 15, y + h);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(x + w - 15, y + h);
+            ctx.lineTo(x + w - 10, y + h + 15);
+            ctx.lineTo(x + w - 5, y + h);
+            ctx.fill();
+        }
+    }
+}
+
+let particles = [];
+let player, enemy;
+let platforms = [];
+
+function init() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    const gameWidth = canvas.width / VIEW_SCALE;
+    const gameHeight = canvas.height / VIEW_SCALE;
+    
+    platforms = [];
+    
+    const mainWidth = 1500;
+    const centerX = gameWidth / 2;
+    const groundY = gameHeight - 200;
+
+    platforms.push({ x: centerX - mainWidth / 2, y: groundY, width: mainWidth, height: 40, color: '#666' });
+    platforms.push({ x: centerX - 500, y: groundY - 150, width: 200, height: 15, color: '#444' });
+    platforms.push({ x: centerX - 600, y: groundY - 300, width: 150, height: 15, color: '#444' });
+    platforms.push({ x: centerX + 300, y: groundY - 150, width: 200, height: 15, color: '#444' });
+    platforms.push({ x: centerX + 450, y: groundY - 300, width: 150, height: 15, color: '#444' });
+    platforms.push({ x: centerX - 100, y: groundY - 400, width: 200, height: 15, color: '#444' });
+
+    player = new Fighter({
+        position: { x: centerX - 300, y: groundY - 300 },
+        type: 'BALANCED'
+    });
+
+    enemy = new Fighter({
+        position: { x: centerX + 300, y: groundY - 300 },
+        type: 'POWER',
+        isCpu: true
+    });
+
+    updateUI();
+    gameRunning = true;
+    animate();
+    
+    showMsg("READY... GO!");
+}
+
+function showMsg(text) {
+    const msg = document.getElementById('message-area');
+    msg.innerText = text;
+    msg.style.opacity = 1;
+    msg.style.transform = "translate(-50%, -50%) scale(1.2)";
+    setTimeout(() => {
+        msg.style.opacity = 0;
+        msg.style.transform = "translate(-50%, -50%) scale(1)";
+    }, 1500);
+}
+
+function createDust(x, y) {
+    for (let i = 0; i < 5; i++) {
+        particles.push(new Particle(x, y, '#ccc', 3, 5, 20));
+    }
+}
+
+function createExplosion(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+        particles.push(new Particle(x, y, color, 10, Math.random() * 8 + 3, 40));
+    }
+}
+
+function checkAttackCollision(attacker, receiver) {
+    if (attacker.isAttacking && attacker.attackBox.active) {
+        if (
+            attacker.attackBox.position.x < receiver.position.x + receiver.width &&
+            attacker.attackBox.position.x + attacker.attackBox.width > receiver.position.x &&
+            attacker.attackBox.position.y < receiver.position.y + receiver.height &&
+            attacker.attackBox.position.y + attacker.attackBox.height > receiver.position.y
+        ) {
+            attacker.attackBox.active = false;
+            receiver.takeHit(attacker.currentAttackType, attacker);
+        }
+    }
+}
+
+function updateUI() {
+    const p1Stats = document.getElementById('p1-stats');
+    const p2Stats = document.getElementById('p2-stats');
+    const p1Name = document.getElementById('p1-name');
+    const p2Name = document.getElementById('p2-name');
+
+    if (player && player.charType) p1Name.innerText = player.charType.name;
+    if (enemy && enemy.charType) p2Name.innerText = enemy.charType.name;
+
+    p1Stats.querySelector('.percentage').innerText = Math.floor(player.health) + "%";
+    p2Stats.querySelector('.percentage').innerText = Math.floor(enemy.health) + "%";
+    
+    const getDmgColor = (h) => `rgb(255, ${Math.max(0, 255 - h * 2.5)}, ${Math.max(0, 255 - h * 2.5)})`;
+    p1Stats.querySelector('.percentage').style.color = getDmgColor(player.health);
+    p2Stats.querySelector('.percentage').style.color = getDmgColor(enemy.health);
+
+    const updateStocks = (container, count, color) => {
+        container.innerHTML = '';
+        for(let i=0; i<count; i++) {
+            const div = document.createElement('div');
+            div.className = 'stock-icon';
+            div.style.backgroundColor = color;
+            container.appendChild(div);
+        }
+    };
+    updateStocks(p1Stats.querySelector('.stocks'), player.stocks, player.color);
+    updateStocks(p2Stats.querySelector('.stocks'), enemy.stocks, enemy.color);
+}
+
+function finishGame(text) {
+    gameRunning = false;
+    const msg = document.getElementById('message-area');
+    msg.innerText = "GAME SET";
+    msg.style.opacity = 1;
+    
+    setTimeout(() => {
+        msg.innerText = text + "\nTouch to Reset";
+        msg.style.fontSize = "40px";
+        const restart = () => location.reload();
+        window.addEventListener('click', restart, { once: true });
+        window.addEventListener('touchstart', restart, { once: true });
+        window.addEventListener('keydown', restart, { once: true });
+    }, 2000);
+}
+
+function animate() {
+    animationId = window.requestAnimationFrame(animate);
+
+    if (hitstop > 0) {
+        hitstop--;
+        return;
+    }
+
+    ctx.fillStyle = '#1a1a2e';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.save();
+
+    ctx.scale(VIEW_SCALE, VIEW_SCALE);
+    
+    if (screenshake > 0) {
+        const dx = (Math.random() - 0.5) * screenshake;
+        const dy = (Math.random() - 0.5) * screenshake;
+        ctx.translate(dx, dy);
+        screenshake *= 0.9;
+        if (screenshake < 0.5) screenshake = 0;
+    }
+
+    const gameW = canvas.width / VIEW_SCALE;
+    const gameH = canvas.height / VIEW_SCALE;
+
+    ctx.strokeStyle = '#2a2a4e';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < gameW; x += 100) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, gameH); ctx.stroke();
+    }
+    for (let y = 0; y < gameH; y += 100) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(gameW, y); ctx.stroke();
+    }
+
+    platforms.forEach(plat => {
+        ctx.fillStyle = plat.color;
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = plat.color === '#666' ? '#0af' : '#f0a';
+        ctx.fillRect(plat.x, plat.y, plat.width, plat.height);
+        
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(plat.x, plat.y, plat.width, plat.height);
+        ctx.shadowBlur = 0;
+    });
+
+    if (gameRunning) {
+        player.update(platforms, enemy);
+        enemy.update(platforms, player);
+        checkAttackCollision(player, enemy);
+        checkAttackCollision(enemy, player);
+    }
+
+    player.draw(ctx);
+    enemy.draw(ctx);
+
+    particles.forEach((particle, index) => {
+        if (particle.life <= 0) particles.splice(index, 1);
+        else {
+            particle.update();
+            particle.draw(ctx);
+        }
+    });
+
+    ctx.restore();
+}
+
+/**
+ * イベントリスナー (Keyboard)
+ */
+window.addEventListener('keydown', (event) => {
+    if (gameRunning && (event.key === '1' || event.key === '2' || event.key === '3')) {
+        keys[event.key] = true;
+        setTimeout(() => { keys[event.key] = false; updateUI(); }, 100);
+    }
+
+    if (!gameRunning) return;
+
+    switch (event.key) {
+        case 'ArrowRight': keys.ArrowRight = true; break;
+        case 'ArrowLeft': keys.ArrowLeft = true; break;
+        case 'ArrowUp': 
+            keys.ArrowUp = true; 
+            player.jump(); 
+            break;
+        case 'ArrowDown': keys.ArrowDown = true; break;
+        case 'z': keys.z = true; break;
+        case 'x': keys.x = true; break;
+        case 'Shift': keys.Shift = true; break;
+    }
+});
+
+window.addEventListener('keyup', (event) => {
+    switch (event.key) {
+        case 'ArrowRight': keys.ArrowRight = false; break;
+        case 'ArrowLeft': keys.ArrowLeft = false; break;
+        case 'ArrowUp': keys.ArrowUp = false; break;
+        case 'ArrowDown': keys.ArrowDown = false; break;
+        case 'z': keys.z = false; break;
+        case 'x': keys.x = false; break;
+        case 'Shift': keys.Shift = false; break;
+    }
+});
+
+/**
+ * タッチコントローラー設定
+ */
+const setupTouch = (id, keyName, isJump = false) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+
+    el.addEventListener('touchstart', (e) => {
+        e.preventDefault(); // デフォルトの動作（スクロールなど）を防ぐ
+        el.classList.add('active');
+        keys[keyName] = true;
+        if (isJump && gameRunning) player.jump();
+    });
+
+    el.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        el.classList.remove('active');
+        keys[keyName] = false;
+    });
+};
+
+setupTouch('btn-left', 'ArrowLeft');
+setupTouch('btn-right', 'ArrowRight');
+setupTouch('btn-down', 'ArrowDown');
+setupTouch('btn-jump', 'ArrowUp', true);
+setupTouch('btn-attack', 'z');
+setupTouch('btn-special', 'x');
+
+// キャラ変更ボタン
+document.querySelectorAll('.char-btn').forEach(btn => {
+    btn.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        const k = btn.dataset.key;
+        keys[k] = true;
+        setTimeout(() => { keys[k] = false; updateUI(); }, 100);
+    });
+});
+
+window.addEventListener('resize', () => {
+    init();
+});
+
+init();
+
+</script>
+</body>
+</html>
